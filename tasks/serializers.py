@@ -1,26 +1,42 @@
 from rest_framework import serializers
-from .models import Task
+from .models import Task, Status
+
 
 class TaskSerializer(serializers.ModelSerializer):
-
-    title = serializers.CharField(
-        required=True,
-        allow_blank=False,
-        error_messages={
-            "required": "Title is required",
-            "blank": "Title cannot be empty",
-        }
+    # Accept status as string (input only)
+    status_name = serializers.CharField(
+        write_only=True,
+        required=False
     )
 
-    status = serializers.CharField(required=False)
+    # Return status ID
+    status = serializers.PrimaryKeyRelatedField(
+        read_only=True
+    )
 
-    def validate_title(self, value):
-        raw_value = self.initial_data.get("title")
+    class Meta:
+        model = Task
+        fields = [
+            "id",
+            "title",
+            "status",
+            "status_name",
+            "created_at",
+            "updated_at",
+        ]
 
-        if not isinstance(raw_value, str):
-            raise serializers.ValidationError("Title must be a string")
+    def create(self, validated_data):
+        status_value = validated_data.pop("status", "Pending")
 
-        return value
+        status_obj, _ = Status.objects.get_or_create(
+            status=status_value
+        )
+
+        task = Task.objects.create(
+            status=status_obj,
+            **validated_data
+        )
+        return task
 
     def validate_status(self, value):
         valid_statuses = ["Pending", "Completed"]
@@ -29,7 +45,9 @@ class TaskSerializer(serializers.ModelSerializer):
                 "Status must be either Pending or Completed"
             )
         return value
+    
 
+class StatusSerializer(serializers.ModelSerializer):
     class Meta:
-        model = Task
+        model = Status
         fields = "__all__"
